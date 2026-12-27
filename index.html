@@ -13,6 +13,10 @@
     <!-- HUD -->
     <div id="hud" class="hidden">
       <div class="hud-left">
+        <div class="stat-pill player-pill">
+          <span class="stat-label">SÜRÜCÜ</span>
+          <span id="player-val" class="stat-value">Sürücü</span>
+        </div>
         <div class="stat-pill">
           <span class="stat-label">SKOR</span>
           <span id="score-val" class="stat-value">0</span>
@@ -59,19 +63,64 @@
       </div>
     </div>
 
-    <!-- Speed & Location Badge -->
+    <!-- Speed, Location & Rocket Nitro Badge -->
     <div id="speed-bar-wrap" class="hidden">
       <span id="speed-val">0 km/s</span>
       <span class="badge-sep">•</span>
       <span id="biome-val">YEŞİL VADİ</span>
+      <span class="badge-sep">•</span>
+      <div id="nitro-hud" class="nitro-hud">
+        <span class="nitro-label">ROKET <kbd class="hud-kbd">F</kbd></span>
+        <div class="nitro-track">
+          <div id="nitro-fill" class="nitro-fill"></div>
+        </div>
+        <span id="nitro-val">20%</span>
+      </div>
     </div>
 
     <!-- Start Overlay -->
     <div id="start-overlay" class="overlay">
-      <div class="overlay-card">
+      <div class="overlay-card start-card">
         <div class="badge">2D BİSİKLET OYUNU · CSK · ÖLÜMSÜZ</div>
         <h1>Pedal Macerası</h1>
-        <p class="subtitle">Tepeleri aş, rampalardan uç, havada takla at ve altınları topla!</p>
+        <p class="subtitle">Adını gir, bisikletini ve rengini seç, roketini doldur ve maceraya başla!</p>
+
+        <div class="setup-section">
+          <label class="setup-label" for="player-name-input">KULLANICI ADI</label>
+          <input id="player-name-input" class="name-input" type="text" maxlength="18" placeholder="Adını yaz..." autocomplete="off" />
+        </div>
+
+        <div class="setup-section">
+          <span class="setup-label">BİSİKLET TÜRÜ</span>
+          <div id="bike-type-picker" class="bike-picker">
+            <button type="button" class="bike-opt" data-bike="mtb">
+              <strong>Dağ</strong>
+              <small>Zıplama · Denge</small>
+            </button>
+            <button type="button" class="bike-opt" data-bike="road">
+              <strong>Yol</strong>
+              <small>Yüksek Hız</small>
+            </button>
+            <button type="button" class="bike-opt" data-bike="gravel">
+              <strong>Gravel</strong>
+              <small>Dengeli · Hızlı</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="setup-section">
+          <span class="setup-label">BİSİKLET RENGİ</span>
+          <div id="bike-color-picker" class="color-picker">
+            <button type="button" class="color-swatch" data-color="#f97316" style="--sw:#f97316" title="Turuncu" aria-label="Turuncu"></button>
+            <button type="button" class="color-swatch" data-color="#ef4444" style="--sw:#ef4444" title="Kırmızı" aria-label="Kırmızı"></button>
+            <button type="button" class="color-swatch" data-color="#3b82f6" style="--sw:#3b82f6" title="Mavi" aria-label="Mavi"></button>
+            <button type="button" class="color-swatch" data-color="#22c55e" style="--sw:#22c55e" title="Yeşil" aria-label="Yeşil"></button>
+            <button type="button" class="color-swatch" data-color="#a855f7" style="--sw:#a855f7" title="Mor" aria-label="Mor"></button>
+            <button type="button" class="color-swatch" data-color="#eab308" style="--sw:#eab308" title="Sarı" aria-label="Sarı"></button>
+            <button type="button" class="color-swatch" data-color="#1e293b" style="--sw:#1e293b" title="Siyah" aria-label="Siyah"></button>
+            <button type="button" class="color-swatch" data-color="#ec4899" style="--sw:#ec4899" title="Pembe" aria-label="Pembe"></button>
+          </div>
+        </div>
 
         <div class="controls-grid">
           <div class="ctrl-item">
@@ -95,8 +144,8 @@
             <span>Zıpla</span>
           </div>
           <div class="ctrl-item">
-            <kbd>B</kbd>
-            <span>Zil Çal</span>
+            <kbd>F</kbd>
+            <span>Roket / Nitro</span>
           </div>
         </div>
 

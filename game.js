@@ -9,6 +9,10 @@
   const speedWrapEl = document.getElementById('speed-bar-wrap');
   const speedValEl = document.getElementById('speed-val');
   const biomeValEl = document.getElementById('biome-val');
+  const playerValEl = document.getElementById('player-val');
+  const nitroHudEl = document.getElementById('nitro-hud');
+  const nitroFillEl = document.getElementById('nitro-fill');
+  const nitroValEl = document.getElementById('nitro-val');
   const scoreValEl = document.getElementById('score-val');
   const distValEl = document.getElementById('dist-val');
   const coinValEl = document.getElementById('coin-val');
@@ -17,6 +21,9 @@
   const startOverlay = document.getElementById('start-overlay');
   const startBestEl = document.getElementById('start-best');
   const startBtn = document.getElementById('start-btn');
+  const playerNameInput = document.getElementById('player-name-input');
+  const bikeTypeButtons = Array.from(document.querySelectorAll('.bike-opt'));
+  const colorSwatches = Array.from(document.querySelectorAll('.color-swatch'));
 
   const pauseOverlay = document.getElementById('pause-overlay');
   const pauseBtn = document.getElementById('pause-btn');
@@ -44,9 +51,132 @@
 
   // Storage
   const BEST_KEY = 'pedal_macerasi_best_v1';
+  const PREFS_KEY = 'pedal_macerasi_prefs_v1';
   let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
   startBestEl.textContent = bestScore;
   bestValEl.textContent = bestScore;
+
+  // Bike types & visual/physics profiles
+  const BIKE_TYPES = {
+    mtb: {
+      id: 'mtb',
+      name: 'Dağ',
+      speedMult: 0.98,
+      accelMult: 1.06,
+      jumpMult: 1.12,
+      stabilityMult: 1.15,
+      tireWidth: 8.2,
+      rimInset: 7.2,
+      frameWidth: 5.4,
+      knobby: true,
+      dropBar: false,
+      forkShock: true,
+      frameBag: false,
+    },
+    road: {
+      id: 'road',
+      name: 'Yol',
+      speedMult: 1.15,
+      accelMult: 1.1,
+      jumpMult: 0.98,
+      stabilityMult: 0.98,
+      tireWidth: 4.5,
+      rimInset: 4.8,
+      frameWidth: 3.8,
+      knobby: false,
+      dropBar: true,
+      forkShock: false,
+      frameBag: false,
+    },
+    gravel: {
+      id: 'gravel',
+      name: 'Gravel',
+      speedMult: 1.07,
+      accelMult: 1.08,
+      jumpMult: 1.05,
+      stabilityMult: 1.08,
+      tireWidth: 6.2,
+      rimInset: 5.8,
+      frameWidth: 4.5,
+      knobby: false,
+      dropBar: true,
+      forkShock: false,
+      frameBag: true,
+    },
+  };
+
+  let playerName = 'Sürücü';
+  let selectedBikeType = 'mtb';
+  let selectedBikeColor = '#f97316';
+
+  function loadPrefs() {
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (typeof p.name === 'string' && p.name.trim()) playerName = p.name.trim().slice(0, 18);
+      if (p.bike && BIKE_TYPES[p.bike]) selectedBikeType = p.bike;
+      if (typeof p.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.color)) {
+        selectedBikeColor = p.color;
+      }
+    } catch (_) {}
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(
+        PREFS_KEY,
+        JSON.stringify({ name: playerName, bike: selectedBikeType, color: selectedBikeColor })
+      );
+    } catch (_) {}
+  }
+
+  function syncPickerUI() {
+    if (playerNameInput && playerNameInput.value !== playerName && playerName !== 'Sürücü') {
+      playerNameInput.value = playerName;
+    }
+    bikeTypeButtons.forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.bike === selectedBikeType);
+    });
+    colorSwatches.forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.color === selectedBikeColor);
+    });
+    if (playerValEl) playerValEl.textContent = playerName;
+  }
+
+  loadPrefs();
+  syncPickerUI();
+
+  if (playerNameInput) {
+    playerNameInput.addEventListener('input', () => {
+      const v = playerNameInput.value.trim().slice(0, 18);
+      playerName = v || 'Sürücü';
+      if (playerValEl) playerValEl.textContent = playerName;
+      savePrefs();
+    });
+  }
+
+  bikeTypeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const t = btn.dataset.bike;
+      if (BIKE_TYPES[t]) {
+        selectedBikeType = t;
+        syncPickerUI();
+        savePrefs();
+      }
+    });
+  });
+
+  colorSwatches.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const col = btn.dataset.color;
+      if (col) {
+        selectedBikeColor = col;
+        syncPickerUI();
+        savePrefs();
+      }
+    });
+  });
 
   // Viewport & sizing
   let viewW = 1280;
@@ -153,6 +283,11 @@
     playTone({ freq: 340, endFreq: 190, duration: 0.16, type: 'sine', gain: 0.1, delay: 0.06 });
   }
 
+  function playRocket() {
+    playTone({ freq: 110, endFreq: 210, duration: 0.12, type: 'sawtooth', gain: 0.06 });
+    playTone({ freq: 72, endFreq: 98, duration: 0.14, type: 'triangle', gain: 0.07 });
+  }
+
   muteBtn.addEventListener('click', () => {
     muted = !muted;
     soundOnIcon.classList.toggle('hidden', muted);
@@ -194,9 +329,19 @@
     left: false,
     wheelie: false,
     stoppie: false,
+    rocket: false,
     jumpPressed: false,
     jumpBuffer: 0,
   };
+
+  // Rocket / Nitro & consecutive obstacle hit rescue
+  let nitro = 20;
+  let rocketActive = false;
+  let wasRocketActive = false;
+  let rocketSoundTimer = 0;
+  let nitroFlashTimer = 0;
+  let lastHitObstacle = null;
+  let sameObstacleHits = 0;
 
   // Biomes & Portal Destinations
   const BIOMES = {
@@ -472,7 +617,7 @@
       nextCoinX += 380 + hash(nextCoinX * 0.04 + 5) * 280;
     }
 
-    // Assign 1 of every 8 coins in left-to-right order as a big "SÜMMEYYE" coin
+    // Assign 1 of every 8 coins in left-to-right order as a big "SMY" coin
     newCoins.sort((a, b) => a.x - b.x);
     for (let i = 0; i < newCoins.length; i++) {
       coinSpawnIndex += 1;
@@ -651,6 +796,13 @@
     prevBiomeId = 'valley';
     biomeBlend = 1;
     portalFlash = 0;
+    nitro = 20;
+    rocketActive = false;
+    wasRocketActive = false;
+    rocketSoundTimer = 0;
+    nitroFlashTimer = 0;
+    lastHitObstacle = null;
+    sameObstacleHits = 0;
 
     generateWorld(START_X + 2600);
 
@@ -775,6 +927,18 @@
       biomeValEl.textContent = b.name;
       biomeValEl.style.color = b.gateColor;
     }
+    if (playerValEl) {
+      playerValEl.textContent = playerName;
+    }
+    if (nitroFillEl && nitroValEl) {
+      const pct = Math.round(Math.max(0, Math.min(100, nitro)));
+      nitroFillEl.style.width = `${pct}%`;
+      nitroValEl.textContent = `${pct}%`;
+    }
+    if (nitroHudEl) {
+      nitroHudEl.classList.toggle('flash', nitroFlashTimer > 0);
+      nitroHudEl.classList.toggle('boosting', rocketActive);
+    }
   }
 
   // Physics step (fixed dt)
@@ -795,6 +959,12 @@
 
     if (bike.boostTimer > 0) {
       bike.boostTimer -= dt;
+    }
+    if (nitroFlashTimer > 0) {
+      nitroFlashTimer = Math.max(0, nitroFlashTimer - dt);
+    }
+    if (rocketSoundTimer > 0) {
+      rocketSoundTimer = Math.max(0, rocketSoundTimer - dt);
     }
     if (biomeBlend < 1) {
       biomeBlend = Math.min(1, biomeBlend + dt * 1.15);
@@ -918,14 +1088,15 @@
           bike.y += ny * push;
         }
 
-        // Rolling resistance + stronger drive force & top speed
+        // Rolling resistance + stronger drive force & top speed (scaled by chosen bike type)
+        const spec = BIKE_TYPES[selectedBikeType] || BIKE_TYPES.mtb;
         const speedBoost = bike.boostTimer > 0 ? 1.42 : 1.0;
-        const maxSpeed = (820 + Math.min(240, maxDistPx / 100)) * speedBoost;
+        const maxSpeed = (820 + Math.min(240, maxDistPx / 100)) * spec.speedMult * speedBoost;
         let driveAccel = 0;
 
         if (input.right) {
           if (vt < maxSpeed) {
-            driveAccel = 560 * speedBoost;
+            driveAccel = 560 * spec.accelMult * speedBoost;
           }
           // Subtle dust kick from rear tire
           if (i === 0 && Math.random() < 0.38 && Math.abs(vt) > 90) {
@@ -985,20 +1156,21 @@
         bike.angVel += (diff * 46 - bike.angVel * 11) * dt;
         bike.angVel *= Math.pow(0.6, dt);
       } else {
+        const spec = BIKE_TYPES[selectedBikeType] || BIKE_TYPES.mtb;
         bike.angVel *= Math.pow(0.03, dt); // strong rotational damping for balanced riding
 
-        // Strong upright stabilization when both wheels touch
+        // Strong upright stabilization when both wheels touch (scaled by bike stability)
         const slope = getSurfaceSlope(bike.x);
         let diff = slope - bike.angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         if (rearHit && frontHit) {
-          bike.angVel += diff * 15 * dt;
+          bike.angVel += diff * 15 * spec.stabilityMult * dt;
         } else {
           // Gentle auto-balance assist on one wheel unless actively tilting
           if (input.left) bike.angVel -= 4.8 * dt;
           else if (input.right) bike.angVel += 4.2 * dt;
-          else bike.angVel += diff * 6.5 * dt;
+          else bike.angVel += diff * 6.5 * spec.stabilityMult * dt;
         }
       }
 
@@ -1079,7 +1251,8 @@
 
     // Jump execution (coyote time + jump buffer)
     if (input.jumpBuffer > 0 && bike.coyoteTimer > 0) {
-      const jumpImpulse = 495;
+      const spec = BIKE_TYPES[selectedBikeType] || BIKE_TYPES.mtb;
+      const jumpImpulse = 495 * spec.jumpMult;
       bike.vy = Math.min(bike.vy - jumpImpulse * 0.72, -jumpImpulse);
       bike.y -= 4;
       bike.coyoteTimer = 0;
@@ -1097,6 +1270,45 @@
         gravity: 260,
       });
     }
+
+    // Rocket / Nitro boost with F key
+    const specForRocket = BIKE_TYPES[selectedBikeType] || BIKE_TYPES.mtb;
+    rocketActive = input.rocket && nitro > 0 && !bike.crashed;
+    if (rocketActive) {
+      const justStarted = !wasRocketActive;
+      nitro = Math.max(0, nitro - 33 * dt);
+      const rocketMaxVx = 1380 * specForRocket.speedMult;
+      if (bike.vx < rocketMaxVx) {
+        bike.vx += 980 * dt;
+      }
+      if (justStarted && bike.grounded) {
+        bike.vy = Math.min(bike.vy, -195);
+      }
+      bike.boostTimer = Math.max(bike.boostTimer, 0.14);
+      triggerShake(2.2, 0.08);
+      if (rocketSoundTimer <= 0) {
+        playRocket();
+        rocketSoundTimer = 0.095;
+      }
+      // Fiery rocket exhaust behind the bike
+      const rCos = Math.cos(bike.angle);
+      const rSin = Math.sin(bike.angle);
+      const tailX = bike.x + (-40) * rCos - (-18) * rSin;
+      const tailY = bike.y + (-40) * rSin + (-18) * rCos;
+      spawnParticles(tailX, tailY, 2, {
+        color: ['#38bdf8', '#fde047', '#f97316', '#ef4444'],
+        speedMin: 120,
+        speedMax: 290,
+        angleMin: bike.angle + Math.PI - 0.35,
+        angleMax: bike.angle + Math.PI + 0.35,
+        sizeMin: 3,
+        sizeMax: 6.5,
+        lifeMin: 0.14,
+        lifeMax: 0.32,
+        gravity: 40,
+      });
+    }
+    wasRocketActive = rocketActive;
 
     // Subtle air drag
     bike.vx *= Math.pow(0.92, dt);
@@ -1215,7 +1427,39 @@
           lifeMax: 0.55,
           gravity: 340,
         });
+
+        // Track consecutive hits on the same obstacle; grant small rescue nitro on 8th hit
+        if (lastHitObstacle === ob) {
+          sameObstacleHits += 1;
+        } else {
+          lastHitObstacle = ob;
+          sameObstacleHits = 1;
+        }
+        if (sameObstacleHits >= 8) {
+          sameObstacleHits = 0;
+          nitro = Math.min(100, Math.max(nitro, 28));
+          nitroFlashTimer = 1.8;
+          spawnParticles(bike.x, bike.y - 30, 18, {
+            color: ['#38bdf8', '#fde047', '#ffffff'],
+            speedMin: 90,
+            speedMax: 240,
+            angleMin: -Math.PI,
+            angleMax: Math.PI,
+            sizeMin: 2.5,
+            sizeMax: 5.5,
+            lifeMin: 0.3,
+            lifeMax: 0.65,
+            gravity: 140,
+          });
+          addFloatingText(bike.x, bike.y - 102, 'KURTARMA NİTROSU! [F]', '#38bdf8', 1.15);
+        }
       }
+    }
+
+    // Reset consecutive hit counter once clearly past the obstacle
+    if (lastHitObstacle && bike.x > lastHitObstacle.x + 190) {
+      lastHitObstacle = null;
+      sameObstacleHits = 0;
     }
 
     // Distance tracking & milestone callouts
@@ -1242,6 +1486,10 @@
         coinCount += 1;
         const pts = c.special ? 25 : 10;
         bonusScore += pts;
+        // Coins grant speed boost and extra rocket nitro!
+        bike.vx += c.special ? 85 : 42;
+        bike.boostTimer = Math.max(bike.boostTimer, c.special ? 1.0 : 0.55);
+        nitro = Math.min(100, nitro + (c.special ? 28 : 14));
         coinCombo += 1;
         coinComboTimer = 1.1;
         playCoin(coinCombo - 1);
@@ -1260,9 +1508,9 @@
           gravity: 220,
         });
         if (c.special) {
-          addFloatingText(c.x, c.y - 24, 'SÜMMEYYE! +25', '#fde047', 1.2);
+          addFloatingText(c.x, c.y - 24, 'SMY! +25 ⚡', '#fde047', 1.25);
         } else {
-          addFloatingText(c.x, c.y - 16, '+10', '#fde047', 0.85);
+          addFloatingText(c.x, c.y - 16, '+10 ⚡', '#fde047', 0.85);
         }
       }
     }
@@ -2168,7 +2416,7 @@
       if (c.special) {
         const pulse = 1 + 0.05 * Math.sin(time * 4 + c.bobOffset);
 
-        // Radiant glow for the special SÜMMEYYE coin
+        // Radiant glow for the special SMY coin
         const g = ctx.createRadialGradient(0, 0, 8, 0, 0, 44);
         g.addColorStop(0, 'rgba(253, 224, 71, 0.72)');
         g.addColorStop(1, 'rgba(253, 224, 71, 0)');
@@ -2203,16 +2451,16 @@
 
         ctx.restore();
 
-        // Big, clearly readable "SÜMMEYYE" lettering across the coin
-        ctx.font = '900 18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        // Big, clearly readable "SMY" lettering across the special gold coin
+        ctx.font = '900 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineWidth = 5;
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#78350f';
-        ctx.strokeText('SÜMMEYYE', 0, 0);
+        ctx.strokeText('SMY', 0, 1);
         ctx.fillStyle = '#fffbeb';
-        ctx.fillText('SÜMMEYYE', 0, 0);
+        ctx.fillText('SMY', 0, 1);
 
         ctx.restore();
         continue;
@@ -2262,13 +2510,26 @@
   }
 
   function drawWheel(x, y, radius, angle) {
+    const spec = BIKE_TYPES[selectedBikeType] || BIKE_TYPES.mtb;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
 
+    // Knobby tread for mountain bike
+    if (spec.knobby) {
+      ctx.fillStyle = '#0f172a';
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillRect(radius - 1.5, -2, 3.2, 4);
+        ctx.restore();
+      }
+    }
+
     // Tire
     ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 6.5;
+    ctx.lineWidth = spec.tireWidth;
     ctx.beginPath();
     ctx.arc(0, 0, radius - 2.5, 0, Math.PI * 2);
     ctx.stroke();
@@ -2277,7 +2538,7 @@
     ctx.strokeStyle = '#cbd5e1';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, radius - 6, 0, Math.PI * 2);
+    ctx.arc(0, 0, radius - spec.rimInset, 0, Math.PI * 2);
     ctx.stroke();
 
     // Spokes
@@ -2287,12 +2548,12 @@
       const a = (i * Math.PI) / 4;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(a) * (radius - 6), Math.sin(a) * (radius - 6));
+      ctx.lineTo(Math.cos(a) * (radius - spec.rimInset), Math.sin(a) * (radius - spec.rimInset));
       ctx.stroke();
     }
 
-    // Center hub + orange reflector
-    ctx.fillStyle = '#f97316';
+    // Center hub + reflector matching selected bike color
+    ctx.fillStyle = selectedBikeColor;
     ctx.fillRect(radius * 0.42, -2, 6, 4);
     ctx.fillStyle = '#475569';
     ctx.beginPath();
@@ -2389,9 +2650,41 @@
     drawWheel(rearAxle.x, rearAxle.y, WHEEL_RADIUS, bike.wheelAngle);
     drawWheel(frontAxle.x, frontAxle.y, WHEEL_RADIUS, bike.wheelAngle);
 
-    // Frame
-    ctx.strokeStyle = '#f97316';
-    ctx.lineWidth = 4.6;
+    const spec = BIKE_TYPES[selectedBikeType] || BIKE_TYPES.mtb;
+
+    // Rocket thruster nozzle mounted at the rear + roaring flame when firing (F)
+    ctx.save();
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-36, -24, 18, 10, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-39, -22, 4, 6);
+    if (rocketActive) {
+      const flameLen = 28 + Math.sin(time * 60) * 12;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(-39, -23);
+      ctx.lineTo(-39 - flameLen, -19);
+      ctx.lineTo(-39, -15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(-39, -21);
+      ctx.lineTo(-39 - flameLen * 0.65, -19);
+      ctx.lineTo(-39, -17);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Frame (uses player's chosen color & bike geometry accents)
+    ctx.strokeStyle = selectedBikeColor;
+    ctx.lineWidth = spec.frameWidth;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -2408,6 +2701,28 @@
     ctx.moveTo(frontAxle.x, frontAxle.y);
     ctx.lineTo(headTop.x, headTop.y);
     ctx.stroke();
+
+    // Front suspension shock accent for Mountain Bike
+    if (spec.forkShock) {
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(27.5, -16);
+      ctx.lineTo(31.5, -9);
+      ctx.stroke();
+    }
+
+    // Adventure frame bag accent for Gravel Bike
+    if (spec.frameBag) {
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(-12, -21);
+      ctx.lineTo(11, -24);
+      ctx.lineTo(3, -11);
+      ctx.lineTo(-9, -10);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // CSK brand badge on the top tube (clearly visible in open frame gap)
     ctx.save();
@@ -2435,19 +2750,24 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#7c2d12';
+    ctx.strokeStyle = '#0f172a';
     ctx.strokeText('CSK', 0, 0);
     ctx.fillStyle = '#fff7ed';
     ctx.fillText('CSK', 0, 0);
     ctx.restore();
 
-    // Handlebar stem & grip
+    // Handlebar stem & grip (drop bar for Road & Gravel, flat wide bar for MTB)
     ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = spec.dropBar ? 3.2 : 4.2;
     ctx.beginPath();
     ctx.moveTo(headTop.x, headTop.y);
     ctx.lineTo(barEnd.x - 4, barEnd.y);
-    ctx.lineTo(barEnd.x, barEnd.y + 1);
+    if (spec.dropBar) {
+      ctx.quadraticCurveTo(barEnd.x + 5, barEnd.y, barEnd.x + 4, barEnd.y + 8);
+      ctx.quadraticCurveTo(barEnd.x + 2, barEnd.y + 12, barEnd.x - 4, barEnd.y + 10);
+    } else {
+      ctx.lineTo(barEnd.x + 1, barEnd.y + 1);
+    }
     ctx.stroke();
 
     // Seat
@@ -2544,6 +2864,27 @@
     ctx.fill();
 
     ctx.restore();
+
+    // Player name tag neatly above the rider's helmet
+    if (playerName) {
+      ctx.save();
+      ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      const labelW = Math.max(44, ctx.measureText(playerName).width + 14);
+      const tagX = bike.x;
+      const tagY = bike.y - 82;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.strokeStyle = selectedBikeColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(tagX - labelW / 2, tagY - 9, labelW, 18, 9);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(playerName, tagX, tagY + 0.5);
+      ctx.restore();
+    }
   }
 
   function drawParticlesAndText() {
@@ -2808,6 +3149,14 @@
 
   // Keyboard controls
   window.addEventListener('keydown', (e) => {
+    // Allow typing player name without triggering game controls
+    if (document.activeElement === playerNameInput) {
+      if (e.code === 'Enter') {
+        playerNameInput.blur();
+      }
+      return;
+    }
+
     const code = e.code;
     if (
       code === 'ArrowRight' ||
@@ -2823,6 +3172,7 @@
     if (code === 'ArrowLeft' || code === 'KeyA') input.left = true;
     if (code === 'KeyW') input.wheelie = true;
     if (code === 'KeyS') input.stoppie = true;
+    if (code === 'KeyF') input.rocket = true;
 
     if (code === 'Space' || code === 'ArrowUp') {
       if (!e.repeat) {
@@ -2866,6 +3216,7 @@
     if (code === 'ArrowLeft' || code === 'KeyA') input.left = false;
     if (code === 'KeyW') input.wheelie = false;
     if (code === 'KeyS') input.stoppie = false;
+    if (code === 'KeyF') input.rocket = false;
     if (code === 'Space' || code === 'ArrowUp') input.jumpPressed = false;
   });
 
@@ -2874,6 +3225,7 @@
     input.left = false;
     input.wheelie = false;
     input.stoppie = false;
+    input.rocket = false;
     input.jumpPressed = false;
   });
 
