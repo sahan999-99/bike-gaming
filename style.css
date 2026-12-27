@@ -157,8 +157,22 @@ body {
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   pointer-events: none;
   z-index: 9;
+}
+
+.badge-sep {
+  opacity: 0.45;
+}
+
+#biome-val {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fde68a;
 }
 
 /* Overlays */
