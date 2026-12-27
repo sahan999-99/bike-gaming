@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pedal Macerası — 2D Bisiklet Oyunu</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-left">
+        <div class="stat-pill">
+          <span class="stat-label">SKOR</span>
+          <span id="score-val" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">MESAFE</span>
+          <span id="dist-val" class="stat-value">0 m</span>
+        </div>
+        <div class="stat-pill coin-pill">
+          <span class="coin-icon" aria-hidden="true">●</span>
+          <span id="coin-val" class="stat-value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="stat-pill best-pill">
+          <span class="stat-label">REKOR</span>
+          <span id="best-val" class="stat-value">0</span>
+        </div>
+        <button id="bell-btn" class="icon-btn" type="button" title="Zil Çal (B)" aria-label="Zil Çal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+        </button>
+        <button id="mute-btn" class="icon-btn" type="button" title="Sesi Aç/Kapat (M)" aria-label="Sesi Aç/Kapat">
+          <svg id="sound-on-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="sound-off-icon" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+        <button id="pause-btn" class="icon-btn" type="button" title="Duraklat (P)" aria-label="Duraklat">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1"/>
+            <rect x="14" y="4" width="4" height="16" rx="1"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Speed & Flip Badge -->
+    <div id="speed-bar-wrap" class="hidden">
+      <span id="speed-val">0 km/s</span>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="overlay">
+      <div class="overlay-card">
+        <div class="badge">2D BİSİKLET OYUNU · CSK</div>
+        <h1>Pedal Macerası</h1>
+        <p class="subtitle">Tepeleri aş, rampalardan uç, havada takla at ve altınları topla!</p>
+
+        <div class="controls-grid">
+          <div class="ctrl-item">
+            <kbd>→</kbd><kbd>D</kbd>
+            <span>Gaz / Öne Eğil</span>
+          </div>
+          <div class="ctrl-item">
+            <kbd>←</kbd><kbd>A</kbd>
+            <span>Fren / Arkaya Eğil</span>
+          </div>
+          <div class="ctrl-item">
+            <kbd>W</kbd>
+            <span>Ön Kaldır</span>
+          </div>
+          <div class="ctrl-item">
+            <kbd>S</kbd>
+            <span>Arka Kaldır</span>
+          </div>
+          <div class="ctrl-item">
+            <kbd>Boşluk</kbd><kbd>↑</kbd>
+            <span>Zıpla</span>
+          </div>
+          <div class="ctrl-item">
+            <kbd>B</kbd>
+            <span>Zil Çal</span>
+          </div>
+        </div>
+
+        <div class="best-banner">
+          En İyi Skor: <strong id="start-best">0</strong>
+        </div>
+
+        <button id="start-btn" class="primary-btn" type="button">OYNA</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="overlay-card compact">
+        <h2>Duraklatıldı</h2>
+        <div class="btn-row">
+          <button id="resume-btn" class="primary-btn" type="button">DEVAM ET</button>
+          <button id="pause-restart-btn" class="secondary-btn" type="button">YENİDEN</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <div class="badge danger">DÜŞTÜN!</div>
+        <h2 id="gameover-title">Kaza Yaptın</h2>
+        <div id="new-best-tag" class="new-best hidden">YENİ REKOR!</div>
+
+        <div class="summary-grid">
+          <div class="summary-box">
+            <span class="summary-label">SKOR</span>
+            <span id="final-score" class="summary-value">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">MESAFE</span>
+            <span id="final-dist" class="summary-value">0 m</span>
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">ALTIN</span>
+            <span id="final-coins" class="summary-value">0</span>
+          </div>
+          <div class="summary-box">
+            <span class="summary-label">TAKLA</span>
+            <span id="final-flips" class="summary-value">0</span>
+          </div>
+        </div>
+
+        <button id="restart-btn" class="primary-btn" type="button">TEKRAR OYNA</button>
+        <p class="hint">Hızlı yeniden başlatmak için <kbd>R</kbd> veya <kbd>Boşluk</kbd></p>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-controls" class="hidden">
+      <div class="touch-group">
+        <button id="touch-left" class="touch-btn" type="button" aria-label="Fren ve Arkaya Eğil">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
+        <button id="touch-right" class="touch-btn" type="button" aria-label="Gaz ve Öne Eğil">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </button>
+      </div>
+      <div class="touch-group">
+        <button id="touch-jump" class="touch-btn jump-btn" type="button" aria-label="Zıpla">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="19" x2="12" y2="5"/>
+            <polyline points="5 12 12 5 19 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
